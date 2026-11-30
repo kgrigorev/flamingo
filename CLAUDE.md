@@ -47,6 +47,8 @@ Note: the `Makefile` `test` target is stale (calls `golint`); use the commands a
 
 Before writing, modifying, or refactoring `.go` files, use the `use-modern-go` skill (`.claude/skills/use-modern-go/`) to check for idiomatic patterns for this repo's Go version (from `go.mod`). Call its wrapper's `list` subcommand for the file being edited, and `explain <id>` before skipping a guideline it flags as applicable.
 
+When `test-driven-development` and `test-design` disagree, `test-design` wins on test doubles and on tests written after the code.
+
 ## Architecture
 
 ### Bootstrap (`app.go`)
