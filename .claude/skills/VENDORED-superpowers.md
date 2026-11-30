@@ -21,12 +21,16 @@ this repo):
 
 They are plain copies of `skills/*` from https://github.com/obra/superpowers
 at commit `22f0b463e7a5e579904dd6211a520321035526f7` (v7.0.2), except
-`diagnosing-superpowers`, which no vendored skill references. They are placed directly
-under `.claude/skills/` (rather than declared as a marketplace plugin) so they
-load in every session, including headless/cloud sessions where the plugin
-trust dialog never runs. The plugin's SessionStart hook (which auto-injects
-the `using-superpowers` skill as context on every session start) was
-intentionally left out — these load like any other project skill instead.
+`diagnosing-superpowers`, which no vendored skill references. They are
+placed directly under `.claude/skills/` (rather than declared as a
+marketplace plugin) so they load in every session, including headless/cloud
+sessions where the plugin trust dialog never runs. The plugin's SessionStart
+hook (which auto-injects the `using-superpowers` skill as context on every
+session start) was intentionally left out — these load like any other
+project skill instead.
+
+The vendored text refers to skills as `superpowers:<name>`. Here, that is
+the project skill `<name>` in `.claude/skills/<name>`.
 
 There is no automatic update mechanism: to pick up a newer Superpowers
 release, re-clone the pinned version, diff `skills/` against the directories
