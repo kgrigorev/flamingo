@@ -6,7 +6,7 @@ Flamingo is a Go web framework (module path `flamingo.me/flamingo/v3`) built aro
 
 ## Commands
 
-Go version comes from `go.mod` (`toolchain` directive); `GOTOOLCHAIN=auto` downloads it if needed.
+Go version comes from `go.mod`; `GOTOOLCHAIN=auto` downloads it if needed.
 
 ```bash
 # Tests (CI runs these with the race detector; CGO is required for -race)
@@ -38,7 +38,7 @@ Note: the `Makefile` `test` target is stale (calls `golint`); use the commands a
 - **Dingo injection**: prefer `Inject(...)` methods over `inject:""` tags on exported fields. Config values are injected through anonymous structs with `inject:"config:some.key"` tags (see `servemodule.Inject` in `app.go`).
 - **Context** is always the first parameter; never pass nil contexts.
 - **Commit messages**: Conventional Commits with the module as scope, e.g. `fix(framework/web): ...`, `feat(core/auth): ...`. Semanticore generates `CHANGELOG.md` and releases from these on master; do not edit `CHANGELOG.md` by hand.
-- Every module directory has a `Readme.md` starting with an h1 title; docs in `docs/` are numbered markdown rendered to docs.flamingo.me.
+- Each module should have a `Readme.md` that starts with an h1 title (`docs/1. Flamingo Basics/8. Coding Conventions.md`); docs in `docs/` are numbered markdown rendered to docs.flamingo.me.
 - `framework/testutil` (PACT) and `core/cache` are deprecated; do not extend them.
 
 ## Architecture
@@ -74,4 +74,4 @@ Config areas form a tree; children inherit modules and config from the parent an
 
 - `framework/` – the kernel: `config`, `web`, `flamingo`, `cmd`, `controller` (default render/redirect/error/static handlers), `http`, `opencensus` (tracing/metrics; note the module also depends on OpenTelemetry), `prefixrouter`, `systemendpoint` (separate ops HTTP port for metrics/healthchecks).
 - `core/` – optional batteries: `auth` (current, pluggable identifiers; `oauth` is the legacy predecessor), `security`, `locale`, `gotemplate`, `healthcheck`, `requestlogger`, `requesttask`, `robotstxt`, `zap`/`silentzap`, `runtime`, `internalauth`.
-- Business-logic modules follow ports-and-adapters: `domain/`, `application/`, `interfaces/` (controllers, template functions), `infrastructure/` (adapters), with `module.go` at the root (see `docs/1. Flamingo Basics/3. Flamingo Module Structure.md` and `core/security` as a reference).
+- Business-logic modules follow ports-and-adapters: `domain/`, `application/`, `interfaces/` (controllers, template functions), `infrastructure/` (adapters), with `module.go` at the root (see `docs/1. Flamingo Basics/3. Flamingo Module Structure.md` and `core/locale` as a reference).
