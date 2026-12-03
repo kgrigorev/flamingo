@@ -25,13 +25,16 @@ gofmt -l .
 go run golang.org/x/tools/cmd/goimports@latest -w . && git diff --quiet
 go generate ./... && git diff --quiet
 
+# Vulnerability check (CI runs it on master and on PRs that change go.mod or go.sum)
+go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
 # Regenerate mocks (mockery is a go.mod tool; config in .mockery.yml)
 go generate ./...
 ```
 
-Note: the `Makefile` `test` target is stale (calls `golint`); use the commands above, which mirror `.github/workflows/main.yml`.
+Note: the `Makefile` `test` target is stale (calls `golint`); use the commands above, which mirror the workflows in `.github/workflows/`.
 
-## Conventions that CI and lint actually enforce
+## Conventions
 
 - **golangci-lint is strict** (`.golangci.yml`): `wsl_v5` whitespace rules, `varnamelen`, `mnd` (no magic numbers), `err113` (no dynamic errors; declare sentinel `var Err... = errors.New(...)` and wrap with `%w`), `wrapcheck`, `forcetypeassert` (always `v, ok := x.(T)`), `paralleltest`/`tparallel`, `testpackage` (tests use `package foo_test`), `thelper`, `nolintlint` (every `//nolint` needs a specific linter and an explanation). CI runs with `only-new-issues: true`, so only lines you touch are checked, but new code must be clean.
 - **Code generation**: always `//go:generate go tool <name>` (tools live in `go.mod` via `go get -tool`), never a bare tool name. The only generate directive is in `app.go` and runs mockery over the interfaces listed in `.mockery.yml`; add new interfaces there, mocks land in `<pkg>/mocks/`.
@@ -39,13 +42,13 @@ Note: the `Makefile` `test` target is stale (calls `golint`); use the commands a
 - **Context** is always the first parameter; never pass nil contexts.
 - **Commit messages**: Conventional Commits with the module as scope, e.g. `fix(framework/web): ...`, `feat(core/auth): ...`. Semanticore generates `CHANGELOG.md` and releases from these on master; do not edit `CHANGELOG.md` by hand.
 - Each module should have a `Readme.md` that starts with an h1 title (`docs/1. Flamingo Basics/8. Coding Conventions.md`); docs in `docs/` are numbered markdown rendered to docs.flamingo.me.
-- `framework/testutil` (PACT) and `core/cache` are deprecated; do not extend them.
+- `framework/testutil` (PACT), `framework/opencensus`, `core/cache` and `core/oauth` are deprecated; do not extend them.
 
 ## Architecture
 
 ### Bootstrap (`app.go`)
 
-`flamingo.App(modules, options...)` → `NewApplication` does everything in order:
+`flamingo.App(modules, options...)` calls `NewApplication` (steps 1 to 4) and then `Run()` (step 5):
 
 1. Parses framework flags (`-flamingo-context`, `-flamingo-config`, `-flamingo-config-cue-debug`, `-dingo-inspect`, ...).
 2. Prepends the always-on modules: `framework.InitModule`, the logger module (`core/zap` by default, replaceable via `WithCustomLogger`), `core/runtime`, `framework/cmd`; appends the internal `servemodule` (the `serve` cobra command and HTTP server lifecycle).
@@ -58,20 +61,20 @@ Note: the `Makefile` `test` target is stale (calls `golint`); use the commands a
 A Flamingo module is any `dingo.Module` (has `Configure(*dingo.Injector)`). Optional interfaces the framework detects at load time (`framework/config/area.go`):
 
 - `Depends() []dingo.Module` – transitively pulls in required modules (deduplicated by type).
-- `CueConfig() string` – a CUE schema fragment declaring the module's config keys with defaults (`key: type | *default`). All module schemas are unified with the YAML config files, so a key missing from every schema is a load error. This is the mechanism for "default configuration".
+- `CueConfig() string` – a CUE schema fragment declaring the module's config keys with defaults (`key: type | *default`). All module schemas are unified with the YAML config files, so a value that conflicts with a schema is a load error. A key that no schema declares loads without an error, so the loader does not catch a spelling error in a key name. `CueConfig` is the mechanism for "default configuration".
 - `FlamingoLegacyConfigAlias() map[string]string` – maps old flat keys to new ones.
 
 Config areas form a tree; children inherit modules and config from the parent and are used for per-site/per-locale setups (usually with `framework/prefixrouter`). Loading order and file names (`config.yml`, `routes.yml`, `config_$CONTEXT.yml`, `config_local.yml`, `CONTEXTFILE`, `--flamingo-config`) are documented in `framework/config/Readme.md`.
 
 ### Web layer (`framework/web`)
 
-- Routes are registered by types implementing `web.RoutesModule` (`Routes(*web.RouterRegistry)`), bound with `web.BindRoutes(injector, m)` inside a module's `Configure`. The registry maps paths to named handlers (`registry.Route("/path", "name")` + `registry.HandleAny/HandleGet/HandleData("name", action)`), which enables reverse routing by name.
-- Handler signature: `func(ctx context.Context, req *web.Request) web.Result`. `web.Result` implementations live in `result.go`; `web.Responder` (bound in the framework) is the usual way to produce them. `HandleData` registers data controllers exposed at `/_flamingo/json/{handler}` and callable from templates via `get(...)`.
+- Routes are registered by types implementing `web.RoutesModule` (`Routes(*web.RouterRegistry)`), bound with `web.BindRoutes(injector, m)` inside a module's `Configure`. The registry maps paths to named handlers (`registry.Route("/path", "name")` + `registry.HandleAny/HandleGet("name", action)`), which enables reverse routing by name.
+- Handler signature: `func(ctx context.Context, req *web.Request) web.Result`. `web.Result` implementations live in `result.go`; `web.Responder` (inject `*web.Responder`) is the usual way to produce them. `HandleData` registers a data controller, a `web.DataAction`: `func(ctx context.Context, req *web.Request, callParams web.RequestParams) interface{}`. No HTTP route serves it: only `Router.Data` calls it, and the `get(...)` and `data(...)` template functions of `core/gotemplate` use `Router.Data`.
 - Cross-cutting behaviour is done with `web.Filter` (`BindMulti(new(web.Filter))`), a chain around every request. Sessions are gorilla-based and accessed via `web.SessionFromContext` / `req.Session()`.
-- `framework/flamingo` holds the shared abstractions everything else depends on: `Logger`, `EventRouter`/`Event` (startup, server start/shutdown, request events; subscribe with `flamingo.BindEventSubscriber`), `TemplateEngine`, and `BindTemplateFunc` for template helpers.
+- `framework/flamingo` holds the shared abstractions everything else depends on: `Logger`, `EventRouter`/`Event` (startup, shutdown, server start/shutdown; the request events are in `framework/web`; subscribe with `flamingo.BindEventSubscriber`), `TemplateEngine`, and `BindTemplateFunc` for template helpers.
 
 ### Layout
 
-- `framework/` – the kernel: `config`, `web`, `flamingo`, `cmd`, `controller` (default render/redirect/error/static handlers), `http`, `opencensus` (tracing/metrics; note the module also depends on OpenTelemetry), `prefixrouter`, `systemendpoint` (separate ops HTTP port for metrics/healthchecks).
-- `core/` – optional batteries: `auth` (current, pluggable identifiers; `oauth` is the legacy predecessor), `security`, `locale`, `gotemplate`, `healthcheck`, `requestlogger`, `requesttask`, `robotstxt`, `zap`/`silentzap`, `runtime`, `internalauth`.
+- `framework/` – the kernel: `config`, `web`, `flamingo`, `cmd`, `controller` (default render/redirect/error/static handlers), `http`, `opencensus` (deprecated tracing/metrics), `prefixrouter`, `systemendpoint` (separate ops HTTP port for metrics/healthchecks).
+- `core/` – optional batteries: `auth` (current, pluggable identifiers; `oauth` is the deprecated predecessor), `security`, `locale`, `gotemplate`, `healthcheck`, `requestlogger`, `requesttask`, `robotstxt`, `zap`/`silentzap` (loggers; they read the OpenTelemetry span from the context), `runtime`, `internalauth`.
 - Business-logic modules follow ports-and-adapters: `domain/`, `application/`, `interfaces/` (controllers, template functions), `infrastructure/` (adapters), with `module.go` at the root (see `docs/1. Flamingo Basics/3. Flamingo Module Structure.md` and `core/locale` as a reference).
